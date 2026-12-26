@@ -8,8 +8,7 @@ export const connectToDB = async () => {
   const uri = process.env.MONGODB_URI;
   
   if (!uri) {
-    console.log('MONGODB_URI is not defined');
-    return;
+    throw new Error('MONGODB_URI is not defined');
   }
 
   if (isConnected) {
@@ -17,14 +16,13 @@ export const connectToDB = async () => {
     return;
   }
 
-  console.log('Attempting to connect to MongoDB with URI:', uri);
-
   try {
     await mongoose.connect(uri);
 
     isConnected = true;
     console.log('MongoDB Connected');
   } catch (error) {
-    console.log('Error connecting to MongoDB:', error);
+    console.error('Error connecting to MongoDB');
+    throw error;
   }
 }

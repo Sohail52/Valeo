@@ -1,26 +1,8 @@
 "use client"
 
 import { scrapeAndStoreProduct } from '@/lib/actions';
+import { isAmazonProductUrl } from '@/lib/utils';
 import { FormEvent, useState } from 'react'
-
-const isValidAmazonProductURL = (url: string) => {
-  try {
-    const parsedURL = new URL(url);
-    const hostname = parsedURL.hostname;
-
-    if(
-      hostname.includes('amazon.com') || 
-      hostname.includes ('amazon.') || 
-      hostname.endsWith('amazon')
-    ) {
-      return true;
-    }
-  } catch (error) {
-    return false;
-  }
-
-  return false;
-}
 
 const Searchbar = () => {
   const [searchPrompt, setSearchPrompt] = useState('');
@@ -29,7 +11,7 @@ const Searchbar = () => {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const isValidLink = isValidAmazonProductURL(searchPrompt);
+    const isValidLink = isAmazonProductUrl(searchPrompt);
 
     if(!isValidLink) return alert('Please provide a valid Amazon link')
 

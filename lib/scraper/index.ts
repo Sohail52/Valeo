@@ -19,9 +19,13 @@ export async function scrapeAmazonProduct(url: string) {
     proxyUrl.username = `${username}-session-${session_id}`;
     proxyUrl.password = password;
 
+    const httpsAgent = new HttpsProxyAgent(proxyUrl);
+    // BrightData can re-sign HTTPS traffic with its own certificate, which Node doesn't trust by default.
+    // This must be set on agent.options: as a constructor option it only applies to the proxy connection.
+    Object.assign(httpsAgent.options, { rejectUnauthorized: false });
+
     const options = {
-      // BrightData can re-sign HTTPS traffic with its own certificate, which Node doesn't trust by default.
-      httpsAgent: new HttpsProxyAgent(proxyUrl, { rejectUnauthorized: false }),
+      httpsAgent,
       proxy: false as const,
       timeout: 30000,
     }

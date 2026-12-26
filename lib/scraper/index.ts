@@ -2,36 +2,46 @@
 
 import axios from 'axios';
 import * as cheerio from 'cheerio';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import { extractCurrency, extractDescription, extractPrice } from '../utils';
 
 export async function scrapeAmazonProduct(url: string) {
   if(!url) return;
 
-  // BrightData proxy configuration
-  const username = String(process.env.BRIGHT_DATA_USERNAME);
-  const password = String(process.env.BRIGHT_DATA_PASSWORD);
-  const port = 22225;
-  const session_id = (1000000 * Math.random()) | 0;
-
-  const options = {
-    auth: {
-      username: `${username}-session-${session_id}`,
-      password,
-    },
-    host: 'brd.superproxy.io',
-    port,
-    rejectUnauthorized: false,
-  }
-
   try {
+    // Route the request through BrightData. The credentials go to the proxy only, never to Amazon.
+    const username = process.env.BRIGHT_DATA_USERNAME;
+    const password = process.env.BRIGHT_DATA_PASSWORD;
+    if (!username || !password) throw new Error('BrightData credentials are not set');
+
+    const session_id = (1000000 * Math.random()) | 0;
+    const proxyUrl = new URL('http://brd.superproxy.io:44445');
+    proxyUrl.username = `${username}-session-${session_id}`;
+    proxyUrl.password = password;
+
+    const httpsAgent = new HttpsProxyAgent(proxyUrl);
+    // BrightData can re-sign HTTPS traffic with its own certificate, which Node doesn't trust by default.
+    // This must be set on agent.options: as a constructor option it only applies to the proxy connection.
+    Object.assign(httpsAgent.options, { rejectUnauthorized: false });
+
+    const options = {
+      httpsAgent,
+      proxy: false as const,
+      timeout: 30000,
+    }
+
     // Fetch the product page
     const response = await axios.get(url, options);
     const $ = cheerio.load(response.data);
 
     // Extract the product title
     const title = $('#productTitle').text().trim();
+
+    // A CAPTCHA or error page has no title. Don't treat it as a product.
+    if (!title) throw new Error(`No product found on the page: ${url}`);
+
     const currentPrice = extractPrice(
-      $('.priceToPay span.a-price-whole'),
+      $('.priceToPay span.a-price-whole').first(),
       $('.a.size.base.a-color-price'),
       $('.a-button-selected .a-color-base'),
     );
@@ -79,6 +89,7 @@ export async function scrapeAmazonProduct(url: string) {
 
     return data;
   } catch (error: any) {
-    console.log(error);
+    // Log only the message: the full error object contains the proxy credentials.
+    console.error('Scrape failed:', error.message);
   }
 }

@@ -4,23 +4,30 @@ import { revalidatePath } from "next/cache";
 import Product from "../models/product.model";
 import { connectToDB } from "../mongoose";
 import { scrapeAmazonProduct } from "../scraper";
-import { getAveragePrice, getHighestPrice, getLowestPrice } from "../utils";
+import { getAveragePrice, getHighestPrice, getLowestPrice, isAmazonProductUrl } from "../utils";
 import { User } from "@/types";
 import { generateEmailBody, sendEmail } from "../nodemailer";
 
 export async function scrapeAndStoreProduct(productUrl: string) {
-  if(!productUrl) return;
+  // The browser checks this too, but a server action can be called directly.
+  if(!productUrl || !isAmazonProductUrl(productUrl)) return;
 
   try {
-    connectToDB();
+    await connectToDB();
 
     const scrapedProduct = await scrapeAmazonProduct(productUrl);
 
     if(!scrapedProduct) return;
 
-    let product = scrapedProduct;
-
     const existingProduct = await Product.findOne({ url: scrapedProduct.url });
+
+    // Out-of-stock pages have no price, so there is nothing to store yet.
+    if(!scrapedProduct.currentPrice) return existingProduct?._id.toString();
+
+    let product: any = {
+      ...scrapedProduct,
+      priceHistory: [{ price: scrapedProduct.currentPrice }],
+    };
 
     if(existingProduct) {
       const updatedPriceHistory: any = [
@@ -43,8 +50,9 @@ export async function scrapeAndStoreProduct(productUrl: string) {
       { upsert: true, new: true }
     );
 
+    revalidatePath('/');
     revalidatePath(`/products/${newProduct._id}`);
-    return newProduct._id;
+    return newProduct._id.toString();
   } catch (error: any) {
     throw new Error(`Failed to create/update product: ${error.message}`)
   }
@@ -52,7 +60,7 @@ export async function scrapeAndStoreProduct(productUrl: string) {
 
 export async function getProductById(productId: string) {
   try {
-    connectToDB();
+    await connectToDB();
 
     const product = await Product.findOne({ _id: productId });
 
@@ -66,7 +74,7 @@ export async function getProductById(productId: string) {
 
 export async function getAllProducts() {
   try {
-    connectToDB();
+    await connectToDB();
 
     const products = await Product.find().sort({ updatedAt: -1 });
 
@@ -78,7 +86,7 @@ export async function getAllProducts() {
 
 export async function getSimilarProducts(productId: string) {
   try {
-    connectToDB();
+    await connectToDB();
 
     const currentProduct = await Product.findById(productId);
 
@@ -96,6 +104,8 @@ export async function getSimilarProducts(productId: string) {
 
 export async function addUserEmailToProduct(productId: string, userEmail: string) {
   try {
+    await connectToDB();
+
     const product = await Product.findById(productId);
 
     if(!product) return;

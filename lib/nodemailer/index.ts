@@ -80,16 +80,13 @@ export async function generateEmailBody(
 }
 
 const transporter = nodemailer.createTransport({
-  host: "smtp-mail.outlook.com",
-  port: 587,
-  secure: false,
+  // Outlook.com no longer accepts password logins, so set SMTP_* to another provider.
+  host: process.env.SMTP_HOST || "smtp-mail.outlook.com",
+  port: Number(process.env.SMTP_PORT) || 587,
+  secure: process.env.SMTP_PORT === "465",
   auth: {
-    user: process.env.OUTLOOK_EMAIL,
-    pass: process.env.OUTLOOK_PASSWORD,
-  },
-  tls: {
-    ciphers: "SSLv3",
-    rejectUnauthorized: false
+    user: process.env.SMTP_USER || process.env.OUTLOOK_EMAIL,
+    pass: process.env.SMTP_PASSWORD || process.env.OUTLOOK_PASSWORD,
   },
   authMethod: 'PLAIN',
   requireTLS: true,
@@ -111,14 +108,14 @@ export const sendEmail = async (
   sendTo: string[]
 ) => {
   const mailOptions = {
-    from: process.env.OUTLOOK_EMAIL,
-    to: sendTo,
+    from: process.env.SMTP_FROM || process.env.SMTP_USER || process.env.OUTLOOK_EMAIL,
+    // bcc keeps subscribers from seeing each other's addresses.
+    bcc: sendTo,
     subject: emailContent.subject,
     html: emailContent.body,
   };
 
   try {
-    console.log("Sending email with the following options:", mailOptions);
     const info = await transporter.sendMail(mailOptions);
     console.log("Email sent:", info.response);
   } catch (error) {

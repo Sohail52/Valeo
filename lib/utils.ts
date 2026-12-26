@@ -9,6 +9,16 @@ const Notification = {
 
 const THRESHOLD_PERCENTAGE = 40;
 
+// Accepts https links on Amazon's own domains, such as www.amazon.in or amazon.co.uk
+export function isAmazonProductUrl(url: string) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' && /^(www\.|m\.)?amazon\.(com|[a-z]{2}|com?\.[a-z]{2})$/.test(hostname);
+  } catch {
+    return false;
+  }
+}
+
 // Extracts and returns the price from a list of possible elements.
 export function extractPrice(...elements: any) {
   for (const element of elements) {
@@ -95,7 +105,10 @@ export const getEmailNotifType = (
   scrapedProduct: Product,
   currentProduct: Product
 ) => {
-  const lowestPrice = getLowestPrice(currentProduct.priceHistory);
+  // A product with no history yet is compared with its last known price.
+  const lowestPrice = currentProduct.priceHistory.length > 0
+    ? getLowestPrice(currentProduct.priceHistory)
+    : currentProduct.currentPrice;
 
   if (scrapedProduct.currentPrice < lowestPrice) {
     return Notification.LOWEST_PRICE as keyof typeof Notification;
@@ -103,7 +116,11 @@ export const getEmailNotifType = (
   if (!scrapedProduct.isOutOfStock && currentProduct.isOutOfStock) {
     return Notification.CHANGE_OF_STOCK as keyof typeof Notification;
   }
-  if (scrapedProduct.discountRate >= THRESHOLD_PERCENTAGE) {
+  // Only when the discount crosses the threshold, not on every run while it stays above it.
+  if (
+    scrapedProduct.discountRate >= THRESHOLD_PERCENTAGE &&
+    !(currentProduct.discountRate >= THRESHOLD_PERCENTAGE)
+  ) {
     return Notification.THRESHOLD_MET as keyof typeof Notification;
   }
 
